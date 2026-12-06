@@ -117,10 +117,7 @@ class _MoveVerdictFeedbackState() extends State<MoveVerdictFeedback> {
                 (final onShowOnBoard?, final NormalMove move) => () => onShowOnBoard(move),
                 _ => null,
               },
-              child: Text.rich(
-                _bestMoveSpan(context, bestMove, color),
-                style: moveStyle,
-              ),
+              child: Text.rich(_bestMoveSpan(context, bestMove, color), style: moveStyle),
             ),
       ],
     );
