@@ -66,10 +66,11 @@ jobs:
           code=$?
           # One annotation per failed test: its name, then its error and stack trace.
           jq -Rrs '
-            [split("\n")[] | fromjson? // empty]
-            | (map(select(.type == "testStart")) | map({key: (.test.id | tostring), value: .test.name}) | from_entries) as $names
-            | map(select(.type == "error"))
-            | group_by(.testID)[]
-            | "::error title=Test failed::" + ($names[(.[0].testID | tostring)] + "\n" + (map(.error + "\n" + .stackTrace) | join("\n")) | .[0:6000] | gsub("%"; "%25") | gsub("\n"; "%0A"))
+            [split("\n")[] | fromjson? // empty] as $events
+            | ($events | map(select(.type == "testStart")) | map({key: (.test.id | tostring), value: .test.name}) | from_entries) as $names
+            | $events | map(select(.type == "error")) | map(.testID) | unique[]
+            | . as $id
+            | ($events | map(select((.type == "print" or .type == "error") and .testID == $id)) | map(.message // (.error + "\n" + .stackTrace)) | join("\n")) as $log
+            | "::error title=Test failed::" + ($names[($id | tostring)] + "\n" + $log | .[0:12000] | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))
           ' tests.json
           exit $code
