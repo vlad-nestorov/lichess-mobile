@@ -8,8 +8,8 @@ import 'package:lichess_mobile/src/model/common/chess.dart';
 import 'package:lichess_mobile/src/model/common/id.dart';
 import 'package:lichess_mobile/src/model/common/node.dart';
 import 'package:lichess_mobile/src/model/common/uci.dart';
-import 'package:lichess_mobile/src/model/engine/practice_comment.dart';
 import 'package:lichess_mobile/src/model/practice/practice_engine_controller.dart';
+import 'package:lichess_mobile/src/model/practice/practice_preferences.dart';
 import 'package:lichess_mobile/src/model/practice/practice_structure.dart';
 import 'package:lichess_mobile/src/model/settings/board_preferences.dart';
 import 'package:lichess_mobile/src/styles/lichess_colors.dart';
@@ -19,6 +19,7 @@ import 'package:lichess_mobile/src/view/analysis/analysis_screen.dart';
 import 'package:lichess_mobile/src/view/practice/practice_board_layout.dart';
 import 'package:lichess_mobile/src/view/practice/practice_chapter_screen.dart';
 import 'package:lichess_mobile/src/widgets/bottom_bar.dart';
+import 'package:lichess_mobile/src/widgets/move_verdict_feedback.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A practice chapter played against the engine.
@@ -110,6 +111,7 @@ class const _Table({required final PracticeEngineState state}) extends ConsumerW
     final chapter = state.chapter;
     final goal = chapter.goal;
     final feedback = state.feedback;
+    final hideBestMove = ref.watch(practicePreferencesProvider.select((p) => p.hideBestMove));
 
     return PracticeTable(
       children: [
@@ -133,14 +135,21 @@ class const _Table({required final PracticeEngineState state}) extends ConsumerW
           ),
         },
         if (feedback != null)
-          PracticeFeedbackLine(
-            icon: feedback.verdict.icon,
-            color: feedback.verdict.color,
-            text: feedback.verdict.label(context),
-            trailing: switch (feedback.bestMove) {
-              final best? => Text(context.l10n.bestWasX(best.san)),
-              null => null,
-            },
+          Row(
+            crossAxisAlignment: .start,
+            children: [
+              Icon(feedback.verdict.icon, color: feedback.verdict.color),
+              const SizedBox(width: 8.0),
+              // No board toggle: the engine has answered by the time the verdict shows, so the
+              // best move is no longer playable on the board.
+              Expanded(
+                child: MoveVerdictFeedback(
+                  verdict: feedback.verdict,
+                  bestMove: feedback.bestMove,
+                  hideBestMove: hideBestMove,
+                ),
+              ),
+            ],
           ),
         switch (state.status) {
           .solved => Align(child: PracticeNextChapterButton(chapter: chapter)),
@@ -157,29 +166,4 @@ class const _Table({required final PracticeEngineState state}) extends ConsumerW
       ],
     );
   }
-}
-
-extension on MoveVerdict {
-  IconData get icon => switch (this) {
-    .goodMove => Icons.check_circle,
-    .notBest => Icons.info,
-    .inaccuracy => Icons.help,
-    .mistake => Icons.error,
-    .blunder => Icons.cancel,
-  };
-
-  Color get color => switch (this) {
-    .goodMove || .notBest => LichessColors.green,
-    .inaccuracy => LichessColors.inaccuracy,
-    .mistake => LichessColors.mistake,
-    .blunder => LichessColors.blunder,
-  };
-
-  String label(BuildContext context) => switch (this) {
-    .goodMove => context.l10n.studyGoodMove,
-    .notBest => context.l10n.mobileGoodMoveButThereIsBetter,
-    .inaccuracy => context.l10n.inaccuracy,
-    .mistake => context.l10n.mistake,
-    .blunder => context.l10n.blunder,
-  };
 }

@@ -31,6 +31,7 @@ enum PrefCategory(final String storageKey) {
   broadcast('preferences.broadcast'),
   engineEvaluation('preferences.engineEvaluation'),
   offlineComputerGame('preferences.offlineComputerGame'),
+  practice('preferences.practice'),
   account('preferences.account'),
   log('preferences.log'),
   clockTool('preferences.clockTool'),

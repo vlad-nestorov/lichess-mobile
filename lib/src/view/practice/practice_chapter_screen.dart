@@ -2,6 +2,7 @@ import 'package:chessground/chessground.dart';
 import 'package:dartchess/dartchess.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lichess_mobile/src/model/practice/practice_goal.dart';
+import 'package:lichess_mobile/src/model/practice/practice_preferences.dart';
 import 'package:lichess_mobile/src/model/practice/practice_progress.dart';
 import 'package:lichess_mobile/src/model/practice/practice_repository.dart';
 import 'package:lichess_mobile/src/model/practice/practice_structure.dart';
@@ -18,8 +19,11 @@ import 'package:lichess_mobile/src/view/practice/practice_lesson_chapter.dart';
 import 'package:lichess_mobile/src/view/practice/practice_study_icon.dart';
 import 'package:lichess_mobile/src/view/settings/sound_toggle_button.dart';
 import 'package:lichess_mobile/src/widgets/adaptive_bottom_sheet.dart';
+import 'package:lichess_mobile/src/widgets/buttons.dart';
+import 'package:lichess_mobile/src/widgets/list.dart';
 import 'package:lichess_mobile/src/widgets/platform.dart';
 import 'package:lichess_mobile/src/widgets/rich_link_text.dart';
+import 'package:lichess_mobile/src/widgets/settings.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A practice chapter, played the way its kind is played.
@@ -56,6 +60,35 @@ class const PracticeChapterScreen({required final PracticeChapter chapter, super
                     _ChaptersSheet(current: chapter, scrollController: scrollController),
               ),
             ),
+            if (chapter is PracticeEngineChapter)
+              SemanticIconButton(
+                icon: const Icon(Icons.settings),
+                semanticsLabel: context.l10n.settingsSettings,
+                onPressed: () => showAdaptiveBottomSheet<void>(
+                  context: context,
+                  builder: (_) => Consumer(
+                    builder: (context, ref, _) => BottomSheetScrollableContainer(
+                      children: [
+                        ListSection(
+                          header: Text(context.l10n.settingsSettings),
+                          materialFilledCard: true,
+                          children: [
+                            SwitchSettingTile(
+                              title: Text(context.l10n.hideBestMove),
+                              value: ref.watch(
+                                practicePreferencesProvider.select((p) => p.hideBestMove),
+                              ),
+                              onChanged: (_) {
+                                ref.read(practicePreferencesProvider.notifier).toggleHideBestMove();
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             soundToggleButton(ref),
           ],
         ),
@@ -173,7 +206,6 @@ class const PracticeFeedbackLine({
   required final IconData icon,
   required final Color color,
   required final String text,
-  final Widget? trailing,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -184,7 +216,6 @@ class const PracticeFeedbackLine({
         Expanded(
           child: Text(text, style: Styles.callout.copyWith(color: color)),
         ),
-        ?trailing,
       ],
     );
   }
