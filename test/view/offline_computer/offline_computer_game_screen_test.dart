@@ -1979,6 +1979,10 @@ void main() {
       expect(find.textContaining('Best was'), findsNothing);
       expect(find.text('See best move'), findsOneWidget);
 
+      // Close the new game sheet, shown because no game is saved, which covers the card.
+      Navigator.of(tester.element(find.text('Get feedback on your moves'))).pop();
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('See best move'));
       await tester.pump();
 

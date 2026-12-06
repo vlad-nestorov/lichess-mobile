@@ -1,22 +1,25 @@
-name: Debug checks (temporary)
+name: Fork test build
 
-# Temporary, for this branch only: runs the same checks as Tests, but reports every problem as an
-# annotation (the format diff, each analyzer issue, each failed test), so that they can be read
-# without access to the job logs.
+# Builds an installable Android APK of a feature branch and publishes it as a GitHub pre-release,
+# to test on a phone. The APK is a profile build: compiled ahead of time like a release (so it runs
+# at full speed), but signed with the debug key under the `org.lichess.mobileV2.debug` id, so it
+# installs next to the Play Store app.
 on:
+  workflow_dispatch:
   push:
     branches:
       - 'feature/hide-best-move'
 
-permissions: read-all
+permissions:
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: Debug checks
+  analyze:
+    name: Format, analyze and test the changed files
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -28,49 +31,93 @@ jobs:
           cache: true
           flutter-version-file: pubspec.yaml
 
-      - name: Install requirements for sqflite_common_ffi package
-        run: sudo apt-get -y install libsqlite3-0 libsqlite3-dev
-
       - run: flutter pub get
       - run: dart run build_runner build
 
-      - name: Format
+      - name: Verify formatting
         run: |
-          mapfile -t files < <(git ls-files 'lib/src/*.dart' 'test/*.dart' | grep -v 'lichess_icons.dart')
-          dart format "${files[@]}" > /dev/null
-          if ! git diff --quiet; then
-            diff=$(git diff | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
-            echo "::error title=Format diff::$diff"
-            git checkout -- .
-            exit 1
-          fi
+          dart format --output=none --set-exit-if-changed \
+            lib/src/widgets/move_verdict_feedback.dart \
+            lib/src/model/practice/practice_preferences.dart \
+            lib/src/model/settings/preferences_storage.dart \
+            lib/src/view/practice/practice_engine_chapter.dart \
+            lib/src/view/practice/practice_chapter_screen.dart \
+            lib/src/view/offline_computer/offline_computer_game_screen.dart \
+            test/widgets/move_verdict_feedback_test.dart \
+            test/view/offline_computer/offline_computer_game_screen_test.dart
 
       - name: Analyze
         if: always()
-        run: |
-          flutter analyze > analyze.txt 2>&1 && exit 0
-          grep -E '^ *(error|warning|info) ' analyze.txt | while read -r line; do
-            echo "::error title=Analyzer::$line"
-          done
-          exit 1
+        run: flutter analyze
 
       - name: Test
         if: always()
         run: |
-          set +e
-          flutter test --reporter json \
+          flutter test \
             test/widgets/move_verdict_feedback_test.dart \
             test/view/offline_computer/offline_computer_game_screen_test.dart \
-            test/view/practice/practice_screen_test.dart \
-            test/model/model_layer_test.dart > tests.json
-          code=$?
-          # One annotation per failed test: its name, then its error and stack trace.
-          jq -Rrs '
-            [split("\n")[] | fromjson? // empty] as $events
-            | ($events | map(select(.type == "testStart")) | map({key: (.test.id | tostring), value: .test.name}) | from_entries) as $names
-            | $events | map(select(.type == "error")) | map(.testID) | unique[]
-            | . as $id
-            | ($events | map(select((.type == "print" or .type == "error") and .testID == $id)) | map(.message // (.error + "\n" + .stackTrace)) | join("\n")) as $log
-            | "::error title=Test failed::" + ($names[($id | tostring)] + "\n" + $log | .[0:12000] | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A"))
-          ' tests.json
-          exit $code
+            test/view/practice/practice_screen_test.dart
+
+  apk:
+    name: Build APK and publish a pre-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6.3.0
+        with:
+          java-version: 17
+          distribution: temurin
+          cache: gradle
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2.23.0
+        with:
+          cache: true
+          flutter-version-file: pubspec.yaml
+
+      - run: flutter pub get
+      - run: dart run build_runner build
+
+      # The profile build type starts from the debug one (`.debug` application id), whose Firebase
+      # config is in src/debug only.
+      - name: Firebase config for the profile build
+        run: cp android/app/src/debug/google-services.json android/app/src/profile/
+
+      - name: Build APK
+        id: build
+        run: |
+          if flutter build apk --profile --target-platform android-arm64; then
+            mv build/app/outputs/flutter-apk/app-profile.apk "lichess-${GITHUB_SHA::7}-arm64.apk"
+          else
+            echo "::warning::Profile build failed, falling back to a debug build"
+            flutter build apk --debug
+            mv build/app/outputs/flutter-apk/app-debug.apk "lichess-${GITHUB_SHA::7}-debug.apk"
+          fi
+          echo "apk=$(ls lichess-*.apk)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish pre-release
+        uses: softprops/action-gh-release@v3.0.4
+        with:
+          tag_name: test-hide-best-move-${{ github.run_number }}
+          name: 'Test build: hide best move (#${{ github.run_number }})'
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
+          files: ${{ steps.build.outputs.apk }}
+          body: |
+            Test build of `${{ github.ref_name }}` at ${{ github.sha }}.
+
+            Installs as **Lichess (debug)** next to the Play Store app (it does not replace it).
+            Download the APK on the phone, open it, and allow installing from this source if asked.
+
+            What to test:
+            - Practice: open a practice chapter played against the computer (e.g. a checkmate
+              exercise), tap ⚙ in the app bar, turn on **Hide best move**, then play a wrong move.
+              The verdict shows with a **See best move** button; tapping it reveals "Best was …".
+              The next mistake is hidden again.
+            - Offline computer game with practice mode: ⚙ → Hide best move. Same button; once
+              revealed, tapping the move still shows it on the board.
+            - With the setting off, both behave as before.
