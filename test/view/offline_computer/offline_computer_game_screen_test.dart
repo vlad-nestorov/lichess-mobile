@@ -1964,7 +1964,7 @@ void main() {
       expect(find.textContaining('Another was'), findsNothing);
     });
 
-    testWidgets('hideBestMove preference hides the suggested move', (tester) async {
+    testWidgets('hideBestMove preference hides the suggested move until revealed', (tester) async {
       await _pumpWithState(
         tester,
         _stateWithPracticeComment(
@@ -1975,7 +1975,16 @@ void main() {
         ),
         prefs: OfflineComputerGamePrefs.defaults.copyWith(hideBestMove: true),
       );
+      expect(find.text('Mistake'), findsOneWidget);
       expect(find.textContaining('Best was'), findsNothing);
+      expect(find.text('See best move'), findsOneWidget);
+
+      await tester.tap(find.text('See best move'));
+      await tester.pump();
+
+      expect(find.text('See best move'), findsNothing);
+      expect(find.textContaining('Best was'), findsOneWidget);
+      expect(find.textContaining('e5'), findsOneWidget);
     });
 
     // --- evalAfter ---

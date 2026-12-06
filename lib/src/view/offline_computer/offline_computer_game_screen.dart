@@ -20,7 +20,6 @@ import 'package:lichess_mobile/src/model/offline_computer/offline_computer_game_
 import 'package:lichess_mobile/src/model/offline_computer/offline_computer_game_preferences.dart';
 import 'package:lichess_mobile/src/model/offline_computer/offline_computer_game_storage.dart';
 import 'package:lichess_mobile/src/model/settings/board_preferences.dart';
-import 'package:lichess_mobile/src/styles/lichess_colors.dart';
 import 'package:lichess_mobile/src/styles/styles.dart';
 import 'package:lichess_mobile/src/utils/chessboard.dart';
 import 'package:lichess_mobile/src/utils/focus_detector.dart';
@@ -42,6 +41,7 @@ import 'package:lichess_mobile/src/widgets/game_layout.dart';
 import 'package:lichess_mobile/src/widgets/list.dart';
 import 'package:lichess_mobile/src/widgets/material_diff.dart';
 import 'package:lichess_mobile/src/widgets/misc.dart';
+import 'package:lichess_mobile/src/widgets/move_verdict_feedback.dart';
 import 'package:lichess_mobile/src/widgets/non_linear_slider.dart';
 import 'package:lichess_mobile/src/widgets/platform.dart';
 import 'package:lichess_mobile/src/widgets/platform_alert_dialog.dart';
@@ -49,23 +49,6 @@ import 'package:lichess_mobile/src/widgets/settings.dart';
 import 'package:lichess_mobile/src/widgets/variant_app_bar_title.dart';
 import 'package:lichess_mobile/src/widgets/yes_no_dialog.dart';
 import 'package:material_ui/material_ui.dart';
-
-extension _MoveVerdictDisplay on MoveVerdict {
-  IconData get icon => switch (this) {
-    .goodMove => Icons.check_circle,
-    .notBest => Icons.info,
-    .inaccuracy => Icons.help,
-    .mistake => Icons.error,
-    .blunder => Icons.cancel,
-  };
-
-  Color get color => switch (this) {
-    .goodMove || .notBest => Colors.lightGreen,
-    .inaccuracy => LichessColors.inaccuracy,
-    .mistake => LichessColors.mistake,
-    .blunder => LichessColors.blunder,
-  };
-}
 
 extension _PracticeCommentDisplay on PracticeComment {
   IconData get icon => isBookMove ? Icons.menu_book : verdict.icon;
@@ -632,75 +615,27 @@ class _PracticeCommentCardState() extends ConsumerState<_PracticeCommentCard> {
     if (gameState.finished) {
       content = Text(context.l10n.gameOver, style: const TextStyle(fontStyle: .italic));
     } else if (practiceComment != null) {
-      final verdict = practiceComment.verdict;
       final eval = gameState.currentAnalysis?.evalString;
       icon = practiceComment.icon;
       iconColor = practiceComment.color;
       backgroundColor = practiceComment.color.withValues(alpha: 0.1);
-
-      final verdictText = switch (verdict) {
-        MoveVerdict.goodMove => context.l10n.studyGoodMove,
-        MoveVerdict.notBest => context.l10n.mobileGoodMoveButThereIsBetter,
-        MoveVerdict.inaccuracy => context.l10n.inaccuracy,
-        MoveVerdict.mistake => context.l10n.mistake,
-        MoveVerdict.blunder => context.l10n.blunder,
-      };
-
-      Widget? suggestedMoveWidget;
       final suggestedMove = practiceComment.moveSuggestion;
-      if (suggestedMove != null && !hideBestMove) {
-        final moveText = suggestedMove.san;
-        final labelText = practiceComment.verdict == MoveVerdict.goodMove
-            ? context.l10n.anotherWasX('')
-            : context.l10n.bestWasX('');
-        final label = labelText.replaceAll(' ', '').isEmpty
-            ? ''
-            : labelText.substring(0, labelText.length - 1);
-        final isShowing = showingSuggestedMove == suggestedMove.move;
-
-        suggestedMoveWidget = GestureDetector(
-          onTap: () {
-            final move = suggestedMove.move;
-            if (move is NormalMove) {
-              ref.read(offlineComputerGameControllerProvider.notifier).toggleSuggestedMove(move);
-            }
-          },
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: label),
-                const TextSpan(text: ' '),
-                TextSpan(
-                  text: moveText,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: isShowing ? iconColor : null,
-                    decoration: TextDecoration.underline,
-                    decorationStyle: TextDecorationStyle.dotted,
-                  ),
-                ),
-              ],
-            ),
-            style: TextStyle(fontSize: 12, color: textShade(context, 0.6)),
-          ),
-        );
-      }
 
       content = Row(
         children: [
           Icon(icon, color: iconColor, size: 20),
           const SizedBox(width: 8),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  verdictText,
-                  style: TextStyle(fontWeight: FontWeight.w600, color: iconColor),
-                ),
-                ?suggestedMoveWidget,
-              ],
+            child: MoveVerdictFeedback(
+              verdict: practiceComment.verdict,
+              bestMove: suggestedMove,
+              hideBestMove: hideBestMove,
+              onShowOnBoard: (move) {
+                ref.read(offlineComputerGameControllerProvider.notifier).toggleSuggestedMove(move);
+              },
+              isShownOnBoard: suggestedMove != null && showingSuggestedMove == suggestedMove.move,
+              verdictStyle: const TextStyle(fontWeight: FontWeight.w600),
+              moveStyle: TextStyle(fontSize: 12, color: textShade(context, 0.6)),
             ),
           ),
           if ((eval ?? practiceComment.evalAfter) != null && !hideEvaluation)
